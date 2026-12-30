@@ -2,9 +2,11 @@
 
 Ten small sensor demos on one Arduino Nano 33 BLE Sense Rev2, and a laptop dashboard that shows them live.
 
-[![The dashboard says "Magnet detected" while a magnet is held near the board](Pictures/dashboard.png)](Demo_Video.mp4)
+![The dashboard says "Magnet detected" while a magnet is held near the board](Pictures/dashboard.png)
 
-**[Watch the demo video](Demo_Video.mp4)** (1 min 32 s). The video and the picture replay real readings from our board.
+This is the demo video (1 min 32 s). The video and the picture replay real readings from our board.
+
+https://github.com/user-attachments/assets/1fe831ba-c94e-48fd-a591-60e85b8dc0cb
 
 The board reads its own sensor, compares the reading with a limit and decides. The laptop only shows what the board decided, so everything works with the Wi-Fi off.
 
@@ -61,6 +63,7 @@ If a gesture shows the wrong direction, turn the board around and try again. If 
 - `D01` to `D11`: one short sketch for each demo. Each prints lines such as `D01,tilt_deg=3.2,limit=15,state=UPRIGHT`.
 - `dashboard.py`: reads those lines over USB, loads the demos and saves the results.
 - `dashboard.html`: the screen.
+- `Demo_Video.mp4`: the demo video, to download.
 
 ## How the screen was designed
 
