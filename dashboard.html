@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Edge Sensor Dashboard</title>
+<meta name="theme-color" content="#13202b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23006a96'/%3E%3Cpath d='M5 17h5l4-9 5 16 3-7h5' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>
+/* Design tokens. Every colour, typeface and size on the page comes from here.
+   Colour follows the control-room rule: calm when normal, strong only for a warning or alarm. */
+:root {
+  --ink: #14202a; --ink-2: #51606c; --line: #d9e0e5; --surface: #ffffff; --soft: #f3f5f7;
+  --rail: #13202b; --rail-current: #23363f; --rail-ink: #dfe7ec; --rail-ink-2: #a3b3bd;
+  --accent: #006a96; --accent-dark: #00557a;
+  --display: Bahnschrift, "DIN Alternate", "Segoe UI Variable Display", "Segoe UI", sans-serif;
+  --text: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+}
+[data-tone=normal]  { --zone: #edf5f1; --zone-ink: #14202a; --zone-ink-2: #51606c; --mark: #0f7a52; }
+[data-tone=active]  { --zone: #e8f0fa; --zone-ink: #14202a; --zone-ink-2: #51606c; --mark: #1c5cbd; }
+[data-tone=idle]    { --zone: #f3f5f7; --zone-ink: #14202a; --zone-ink-2: #51606c; --mark: #5b6b77; }
+[data-tone=warning] { --zone: #ffc233; --zone-ink: #14202a; --zone-ink-2: #3a3421; --mark: #14202a; }
+[data-tone=alarm]   { --zone: #c21f2e; --zone-ink: #ffffff; --zone-ink-2: #ffe9eb; --mark: #ffffff; }
+
+* { box-sizing: border-box; margin: 0; min-width: 0; }
+html { font-size: clamp(13px, min(1.042vw, 1.82vh), 24px); }      /* the whole page grows with the window */
+body { height: 100vh; display: grid; grid-template-columns: 17.5rem minmax(0, 1fr); overflow: hidden;
+  background: var(--surface); color: var(--ink); font: 1rem/1.45 var(--text); }
+button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; border-radius: .4rem; }
+button:disabled { cursor: default; opacity: .45; }
+:focus-visible { outline: .19rem solid #f0a500; outline-offset: .12rem; }
+[hidden] { display: none !important; }
+
+/* Demo list */
+aside { background: var(--rail); color: var(--rail-ink); display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+.brand { display: flex; gap: .75rem; align-items: center; padding: 1.3rem 1.25rem 1.1rem; }
+.brand svg { width: 2.4rem; height: 2.4rem; flex: none; }
+.brand b { display: block; font: 600 1.2rem/1.2 var(--display); color: #fff; }
+.brand span { font-size: .84rem; color: var(--rail-ink-2); }
+nav { overflow-y: auto; padding: .2rem .75rem; scrollbar-width: thin; scrollbar-color: #40535f transparent; }
+nav button { width: 100%; display: grid; grid-template-columns: 1.6rem 1fr 1.2rem; gap: .5rem; align-items: center;
+  padding: .42rem .7rem; text-align: left; line-height: 1.28; }
+nav button + button { margin-top: .15rem; }
+nav button:hover:not(:disabled) { background: #1b2c38; }
+nav button[aria-current] { background: var(--rail-current); color: #fff; opacity: 1; }
+nav b { font: 600 1.1rem var(--display); color: var(--rail-ink-2); }
+nav [aria-current] b { color: #fff; }
+nav small { display: block; font-size: .82rem; color: var(--rail-ink-2); }
+nav svg { width: 1.15rem; height: 1.15rem; }
+.connection { border-top: 1px solid #2b3e4a; margin: .5rem 1.25rem 0; padding: .9rem 0 1.25rem; font-size: .9rem; }
+.connection p { display: flex; gap: .6rem; align-items: baseline; min-height: 3em; margin-bottom: .5rem; }
+.connection i { flex: none; width: .62rem; height: .62rem; border-radius: 50%; background: #f0b429; }
+.connection i.on { background: #4fce98; }
+.connection button { width: 100%; padding: .45rem; box-shadow: inset 0 0 0 1px #4a5f6d; }
+.connection button:hover:not(:disabled) { background: #1b2c38; }
+
+/* Title bar */
+main { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; }
+header { display: flex; justify-content: space-between; align-items: center; gap: 2rem; padding: 1rem 1.6rem .95rem; border-bottom: 1px solid var(--line); }
+h1 { font: 600 2.1rem/1.1 var(--display); }
+h1 small { font: 400 1.25rem var(--display); color: var(--ink-2); margin-left: .5rem; }
+header p { margin-top: .2rem; color: var(--ink-2); font-size: 1.06rem; }
+header p b { color: var(--ink); font-weight: 600; }
+.tools { display: flex; gap: .6rem; flex: none; }
+.tools button { padding: .62rem 1.05rem; font-weight: 600; box-shadow: inset 0 0 0 1px #a9b7c1; }
+.tools button:hover:not(:disabled) { background: var(--soft); }
+.tools .primary { background: var(--accent); color: #fff; box-shadow: none; display: flex; align-items: center; gap: .55rem; }
+.tools .primary:hover:not(:disabled) { background: var(--accent-dark); }
+.tools svg { width: 1.1rem; height: 1.1rem; }
+
+/* Four panes on one surface, separated by hairlines */
+.panes { display: grid; gap: 1px; background: var(--line); min-height: 0;
+  grid-template-columns: minmax(0, 1.42fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1.16fr) minmax(0, 1fr); }
+.panes > section { background: var(--surface); min-height: 0; }
+h2 { font: 600 1.08rem/1.3 var(--display); }
+
+.picture { display: grid; grid-template-rows: minmax(0, 1fr) auto; }
+.picture svg { width: 100%; height: 100%; display: block; }
+.picture p { padding: .68rem 1.6rem; color: var(--ink-2); }
+.picture p b { color: var(--ink); font-weight: 600; }
+main[data-live=false] .picture svg { filter: grayscale(.9) opacity(.62); }
+main[data-live=false] :is(.hero, .others dd, .shares b, .outputs b) { color: #7d8b96; }
+main[data-live=false] :is(.meter, .shares u, .outputs i) { filter: grayscale(1) opacity(.5); }
+.tag { font: 600 15px var(--text); fill: var(--ink); }
+
+.board { display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.decision { background: var(--zone); color: var(--zone-ink); padding: 1.15rem 1.6rem 1.2rem; min-height: 10.4rem; display: flex; flex-direction: column; justify-content: center; }
+.decision .top { display: flex; justify-content: space-between; color: var(--zone-ink-2); font-size: .95rem; }
+.word { display: flex; align-items: center; gap: .85rem; margin: .3rem 0 .25rem; font: 600 2.9rem/1.08 var(--display); }
+.word svg { flex: none; width: 2.7rem; height: 2.7rem; color: var(--mark); }
+.word i { flex: none; width: 2.6rem; height: 2.6rem; border-radius: 50%; box-shadow: inset 0 0 0 2px rgb(20 32 42 / .25); }
+.decision .more { display: flex; align-items: center; gap: 1rem; justify-content: space-between; min-height: 1.5rem; }
+.decision button { flex: none; background: var(--ink); color: #fff; font-weight: 600; padding: .42rem .95rem; }
+.loading { height: .4rem; border-radius: .2rem; background: rgb(20 32 42 / .14); overflow: hidden; margin-top: .55rem; }
+.loading i { display: block; height: 100%; background: var(--accent); transform-origin: left; }
+
+.reading { padding: 1.05rem 1.6rem 1rem; display: flex; flex-direction: column; justify-content: space-evenly; }
+.main { display: flex; justify-content: space-between; align-items: flex-end; }
+.label { display: block; color: var(--ink-2); font-size: .95rem; white-space: nowrap; }
+.hero { font: 600 3.4rem/1 var(--display); white-space: nowrap; }
+.hero small, .others dd small { font-weight: 400; font-size: .5em; margin-left: .16em; color: var(--ink-2); }
+.hero small.tight, .others dd small.tight { font-size: 1em; margin: 0; color: inherit; font-weight: inherit; }
+.others { display: flex; gap: clamp(1rem, 1.6vw, 1.9rem); padding-bottom: .1rem; }
+.others dt { color: var(--ink-2); font-size: .9rem; white-space: nowrap; }
+.others dd { margin: 0; font: 600 1.6rem/1.15 var(--display); white-space: nowrap; }
+.others dd small { font-size: .66em; }
+.meter { position: relative; display: flex; gap: 2px; height: .85rem; margin-top: 1.25rem; }
+.meter span { border-radius: .16rem; }
+.meter i { position: absolute; top: -.42rem; bottom: -.42rem; width: .3rem; margin-left: -.15rem; border-radius: .15rem; background: var(--ink); box-shadow: 0 0 0 2px var(--surface); }
+.meter i.over, .meter i.under { width: .75rem; margin-left: .2rem; border-radius: 0; box-shadow: none; clip-path: polygon(0 0, 100% 50%, 0 100%); }
+.meter i.under { margin-left: -.95rem; clip-path: polygon(100% 0, 0 50%, 100% 100%); }
+.ticks { position: relative; height: 1.4rem; margin-top: .5rem; color: var(--ink-2); font-size: .87rem; font-variant-numeric: tabular-nums; }
+.ticks span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.ticks span:first-child { transform: none; } .ticks span:last-child { transform: translateX(-100%); }
+.shares { display: grid; gap: .75rem; }
+.shares div { display: grid; grid-template-columns: 4rem 1fr 4rem; align-items: center; gap: .8rem; }
+.shares u { height: .85rem; border-radius: .16rem; background: #e6ebee; overflow: hidden; }
+.shares u i { display: block; height: 100%; border-radius: 0 .16rem .16rem 0; }
+.shares b { font: 600 1.6rem/1.1 var(--display); text-align: right; }
+.shares b small { font-weight: 400; font-size: .66em; color: var(--ink-2); margin-left: .16em; }
+.outputs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.4rem; }
+.outputs b { display: block; font: 600 2.1rem/1.1 var(--display); }
+.outputs i { display: block; height: .5rem; border-radius: .25rem; background: #d9e0e5; margin-top: .6rem; }
+.outputs .on i { background: #1c5cbd; }
+
+.trend { container-type: inline-size; display: grid; grid-template-rows: auto minmax(0, 1fr); padding: .95rem 1.6rem .7rem; }
+.bar { display: flex; justify-content: space-between; align-items: center; }
+.legend { display: flex; flex: none; gap: 1.1rem; margin: 0 auto 0 1.4rem; color: var(--ink-2); font-size: .95rem; }
+.legend:empty { display: none; }
+.legend i { display: inline-block; width: 1rem; height: .22rem; border-radius: .11rem; margin-right: .4rem; vertical-align: middle; }
+.switch { display: flex; flex: none; background: #e9edf0; border-radius: .45rem; padding: .16rem; font-size: .9rem; }
+.switch button { padding: .2rem .8rem; border-radius: .34rem; }
+.switch [aria-pressed=true] { background: #fff; font-weight: 600; box-shadow: 0 0 0 1px rgb(20 32 42 / .12); }
+@container (max-width: 40rem) { .bar:has(.legend span) { flex-wrap: wrap; row-gap: .3rem; } .legend { order: 3; width: 100%; margin: 0; } }
+.plot { position: relative; min-height: 0; }
+.plot canvas { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: .3rem; }
+.tip { position: absolute; top: .5rem; pointer-events: none; background: var(--ink); color: #fff; border-radius: .4rem; padding: .45rem .75rem; font-size: .88rem; white-space: nowrap; }
+.tip b { display: block; font: 600 1.15rem/1.3 var(--display); }
+.rows { overflow-y: auto; margin-top: .5rem; scrollbar-width: thin; }
+table { width: 100%; border-collapse: collapse; font-size: .95rem; font-variant-numeric: tabular-nums; }
+th { position: sticky; top: 0; background: var(--surface); text-align: left; font-weight: 600; color: var(--ink-2); padding: .3rem .6rem .3rem 0; box-shadow: 0 1px var(--line); }
+.number { text-align: right; padding-right: 2.6rem; }
+td { padding: .26rem .6rem .26rem 0; border-bottom: 1px solid #edf0f2; }
+
+.guide { display: grid; grid-template-rows: auto auto auto auto minmax(0, 1fr); padding: .95rem 1.6rem .5rem; }
+.steps { list-style: none; padding: 0; margin: .4rem 0 .5rem; }
+.steps li { display: grid; grid-template-columns: 1.5rem 1fr; gap: .65rem; align-items: center; padding: .2rem 0; font-size: 1.06rem; color: var(--ink-2); }
+.steps svg { width: 1.5rem; height: 1.5rem; }
+.steps .next { color: var(--ink); font-weight: 600; }
+.commands { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; padding-bottom: .85rem; }
+.commands button { padding: .34rem .7rem; box-shadow: inset 0 0 0 1px #a9b7c1; font-size: .95rem; }
+.commands button:hover:not(:disabled) { background: var(--soft); }
+.commands i { display: inline-block; width: .72rem; height: .72rem; border-radius: 50%; margin-right: .4rem; }
+.guide h2 + .log { margin-top: .3rem; }
+.log { --row: 1.94rem; list-style: none; padding: 0; overflow-y: auto; scrollbar-width: thin; scroll-snap-type: y mandatory; max-height: max(var(--row), round(down, 100%, var(--row))); font-size: .95rem; }
+.log li { display: grid; grid-template-columns: 5rem 1fr auto; gap: .6rem; align-items: center; box-sizing: border-box; height: var(--row); scroll-snap-align: start; border-bottom: 1px solid #edf0f2; }
+.log time { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.log i { display: inline-block; width: .62rem; height: .62rem; border-radius: 50%; margin-right: .5rem; box-shadow: inset 0 0 0 1px rgb(20 32 42 / .2); }
+.log b { font-weight: 600; } .log span { font-variant-numeric: tabular-nums; }
+.log p { color: var(--ink-2); }
+
+.toast { position: fixed; right: 1.6rem; bottom: 1.2rem; transform: translateY(6rem); background: var(--ink); color: #fff; font-weight: 600; padding: .7rem 1.3rem; border-radius: .5rem; transition: transform .25s; }
+.toast.show { transform: none; }
+
+@media (max-height: 720px) { nav small { display: none; } nav button { padding-block: .36rem; } .decision { min-height: 9.4rem; } .steps li { padding: .1rem 0; } }
+@media (max-width: 1000px) {
+  html { font-size: 15px; } body { height: auto; min-height: 100vh; overflow: auto; grid-template-columns: 4.2rem minmax(0, 1fr); }
+  .brand div, nav span, nav svg, .connection p span, .connection button { display: none; } .brand { padding-inline: .9rem; } nav { padding-inline: .5rem; } nav button { grid-template-columns: 1fr; text-align: center; padding: .55rem 0; }
+  aside { position: sticky; top: 0; height: 100vh; } header { flex-wrap: wrap; gap: .8rem; }
+  .panes { grid-template: none / minmax(0, 1fr); } .picture { height: 22rem; } .trend { height: 24rem; } .reading { gap: 1.2rem; } .guide { min-height: 24rem; }
+}
+@media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
+</style>
+</head>
+<body>
+<aside>
+  <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#006a96"/><path d="M5 17h5l4-9 5 16 3-7h5" fill="none" stroke="#fff" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>Edge Sensor Dashboard</b><span>Nano 33 BLE Sense Rev2</span></div></div>
+  <nav id="nav" aria-label="Demos"></nav>
+  <div class="connection"><p role="status"><i id="dot"></i><span id="link">Starting</span></p><button id="release" title="Free the USB port so the Arduino IDE can use it">Release port</button></div>
+</aside>
+<main>
+  <header>
+    <div><h1><span id="title"></span><small id="function"></small></h1><p><b id="sensor"></b> <span id="use"></span></p></div>
+    <div class="tools"><button id="save">Save results</button><button id="next" class="primary">Next demo<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.500" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></div>
+  </header>
+  <div class="panes">
+    <section class="picture" aria-label="Live picture"><svg id="scene" viewBox="0 0 640 360" aria-hidden="true"></svg><p><b>Why edge?</b> <span id="why"></span></p></section>
+    <section class="board" aria-label="Decision and reading">
+      <div class="decision" id="decision" data-tone="idle">
+        <div class="top"><span id="who"></span><span id="since" aria-hidden="true"></span></div>
+        <div role="status"><div class="word"><svg id="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"></svg><i id="swatch" hidden></i><span id="word"></span></div><div class="more"><span id="detail"></span><button id="fix" hidden></button></div></div>
+        <div class="loading" id="loading" hidden><i></i></div>
+      </div>
+      <div class="reading" id="reading"></div>
+    </section>
+    <section class="trend" aria-label="Graph">
+      <div class="bar"><h2 id="trendTitle"></h2><div class="legend" id="legend"></div><div class="switch" role="group" aria-label="Show readings as"><button id="asGraph" aria-pressed="true">Graph</button><button id="asTable" aria-pressed="false">Table</button></div></div>
+      <div class="plot" id="plot"><canvas id="graph" tabindex="0" aria-label="Graph of the last 30 seconds. Use the left and right arrow keys to read values."></canvas><div class="tip" id="tip" hidden><b id="tipValue"></b><span id="tipText"></span></div></div>
+      <div class="rows" id="rows" hidden><table><thead><tr id="columns"></tr></thead><tbody id="cells"></tbody></table></div>
+    </section>
+    <section class="guide" aria-label="Steps and event log"><h2>Test steps</h2><ol class="steps" id="steps"></ol><div class="commands" id="commands"></div><h2>Event log</h2><ol class="log" id="log"></ol></section>
+  </div>
+</main>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+
+/* ---------- The demos ----------
+   main: [key, label, unit, decimals]   more: the same for the smaller numbers; a function receives (values, highest)
+   zones: the scale under the main number, using the limits written in each sketch
+   limits: dashed lines on the graph   steps: [instruction, test(values, state)] */
+const learn = text => [[text, "n"]];
+const relativeHumidity = (t, margin) => 100 * Math.exp(17.62 * (t - margin) / (243.12 + t - margin) - 17.62 * t / (243.12 + t));
+const DEMOS = {
+D01: { title: "Pole Tilt Alarm", function: "Acceleration", sensor: "BMI270 accelerometer.", use: "Warns the power company when a pole or transformer starts to lean.",
+  why: "The alarm still works when the pole has no network.", prep: "Lay the board flat on the table and let go of it.",
+  main: ["tilt_deg", "Tilt", "°", 1], more: [[(v, top) => top, "Highest so far", "°", 1]], rest: { tilt_deg: 0 }, range: [0, 30], commands: learn("Learn upright again"),
+  zones: () => [[0, 15, "normal"], [15, 45, "alarm"]], limits: () => [[15, "Limit 15°"]],
+  steps: [["Tilt the board more than 15° and hold it", (v, s) => s == "TILTED"], ["Lay it flat again", (v, s) => s == "UPRIGHT"]] },
+D02: { title: "Valve Position Tracker", function: "Angular velocity", sensor: "BMI270 gyroscope.", use: "Shows whether a valve or isolator handle is open, closed or in between.",
+  why: "The board adds up the turning speed itself, so no position switch or cloud is needed.", prep: "Lay the board flat on the table and let go of it.",
+  main: ["angle_deg", "Angle turned", "°", 0], more: [["speed_dps", "Turning speed", "°/s", 0]], rest: { angle_deg: 0, speed_dps: 0 }, range: [0, 100], commands: learn("Learn closed position again"),
+  zones: () => [[0, 20, "idle"], [20, 70, "warning"], [70, 100, "active"]], limits: () => [[20, "Closed below 20°"], [70, "Open above 70°"]],
+  steps: [["Keep it flat and turn it about 45°", (v, s) => s == "PARTLY OPEN"], ["Turn it on to 90°", (v, s) => s == "OPEN"], ["Turn it back to the start", (v, s) => s == "CLOSED"]] },
+D03: { title: "Meter Magnet Tamper Alarm", short: "Magnet Tamper Alarm", function: "Magnetic field", sensor: "BMM150 magnetometer.", use: "Catches electricity theft when someone holds a magnet to an energy meter.",
+  why: "Three readings are enough to raise the alarm, with no network.", prep: "Leave the board on the table and keep the magnet far away.",
+  main: ["change_uT", "Change in field", "µT", 1], more: [["field_uT", "Total field", "µT", 0], [(v, top) => top, "Highest change", "µT", 0]], rest: { change_uT: 0, field_uT: 0 }, range: [0, 60], commands: learn("Learn normal field again"),
+  zones: () => [[0, 30, "normal"], [30, 120, "alarm"]], limits: () => [[30, "Limit 30 µT"]],
+  steps: [["Bring a magnet close to the board", (v, s) => s == "MAGNET"], ["Take the magnet away", (v, s) => s == "NORMAL"]] },
+D04: { title: "Touch-Free Switch", function: "Proximity", sensor: "APDS-9960 proximity.", use: "Switches a lamp without touching it, for hospitals and washrooms.",
+  why: "Nothing is sent away, so the lamp responds at once.", prep: "Lay the board flat, chips facing up, and keep your hands away.",
+  main: ["proximity", "Proximity reading", "", 0], more: [["switches", "Times switched", "", 0]], rest: { proximity: 255 }, range: [0, 255], commands: [], ends: ["0 near", "255 far"],
+  zones: () => [[0, 100, "active"], [100, 180, "between"], [180, 255, "idle"]], limits: () => [[100, "Switches below 100"], [180, "Ready again above 180"]],
+  steps: [["Bring your hand close: the lamp turns on", (v, s) => s == "LAMP ON"], ["Move away, then come close again: it turns off", (v, s) => s == "LAMP OFF"]] },
+D05: { title: "Touchless Appliance Control", short: "Appliance Control", function: "Gesture", sensor: "APDS-9960 gesture.", use: "Controls a light, fan and socket with hand swipes.",
+  why: "Gestures are recognised on the board and never leave it.", prep: "Lay the board flat, chips up, with the USB socket towards you.",
+  main: ["appliances_on", "Appliances switched on", "", 0], outputs: [["light", "Light"], ["fan", "Fan"], ["socket", "Socket"]], rest: { appliances_on: 0, light: 0, fan: 0, socket: 0 }, range: [0, 3], commands: [], anyOrder: true, note: v => v.appliances_on + " of 3 on",
+  steps: [["Swipe away from you: light", (v, s) => s == "UP"], ["Swipe towards you: fan", (v, s) => s == "DOWN"], ["Swipe right to left: socket", (v, s) => s == "LEFT"], ["Swipe left to right: all off", (v, s) => s == "RIGHT"]] },
+D06: { title: "Automatic Street Light", function: "Ambient light", sensor: "APDS-9960 ambient light.", use: "Turns street lights on at dusk and off at dawn to save energy.",
+  why: "Each lamp decides for itself, with no central control.", prep: "Leave the board uncovered in normal room light.", learning: "Learning daylight. Keep the sensor uncovered.",
+  note: v => number(v.light_percent) + " %",
+  main: ["light_percent", "Light level", "% of daylight", 0], more: [["raw", "Sensor count", "", 0]], rest: { light_percent: 100, raw: 0 }, range: [0, 120], commands: learn("Learn daylight again"),
+  zones: () => [[0, 30, "active"], [30, 60, "between"], [60, 120, "idle"]], limits: () => [[30, "Night below 30 %"], [60, "Day above 60 %"]],
+  steps: [["Cover the board with your hand", (v, s) => s == "NIGHT"], ["Take your hand away", (v, s) => s == "DAY"]] },
+D07: { title: "Wire Colour Identifier", function: "RGB colour", sensor: "APDS-9960 colour.", use: "Identifies red, yellow and blue phase wires and green earth.",
+  why: "The board can learn a new colour by itself in a few seconds.", prep: "Get white paper and your coloured samples ready.", learning: "Learning this colour. Hold it still.",
+  main: ["red_percent", "Share of each colour", "%", 0], shares: [["red_percent", "Red", "#c21f2e"], ["green_percent", "Green", "#1f9f63"], ["blue_percent", "Blue", "#2563d0"]], rest: { red_percent: 0, green_percent: 0, blue_percent: 0 }, range: [0, 100], anyOrder: true,
+  note: v => `R ${v.red_percent}  G ${v.green_percent}  B ${v.blue_percent}`, commands: [["Learn white", "n"], ["Teach red", "r", "#c21f2e"], ["yellow", "y", "#f3c21b"], ["green", "g", "#1f9f63"], ["blue", "b", "#2563d0"]],
+  steps: [["Hold white paper 1 cm above, press Learn white", (v, s) => s == "WHITE"], ["Show something red", (v, s) => s == "RED"], ["Show something yellow", (v, s) => s == "YELLOW"], ["Show something green", (v, s) => s == "GREEN"], ["Show something blue", (v, s) => s == "BLUE"]] },
+D08: { title: "Clap Switch", function: "Sound", sensor: "MP34DT06JTR microphone.", use: "Switches a lamp with a clap when your hands are busy.",
+  why: "Sound is analysed on the board. It is never recorded or sent.", prep: "Leave the board on the table and keep quiet for a moment.",
+  main: ["loudness", "Loudness", "", 0], more: [["claps", "Claps heard", "", 0]], rest: { loudness: 0, limit: 4000 }, range: [0, 10000], commands: [], note: v => v.claps ? "Clap " + v.claps : "No clap yet",
+  zones: v => [[0, v.limit, "idle"], [v.limit, v.limit * 3, "active"]], limits: v => [[v.limit, "Clap limit " + v.limit.toLocaleString("en-US")]],
+  steps: [["Clap once: the lamp turns on", (v, s) => s == "LAMP ON"], ["Clap again: the lamp turns off", (v, s) => s == "LAMP OFF" && v.claps > 1]] },
+D09: { title: "Panel Overheating Alert", function: "Temperature", sensor: "HS3003 temperature.", use: "Warns of a loose joint in an electrical panel before it burns.",
+  why: "The alert still works if the network fails.", prep: "Do not touch the chips until learning has finished.",
+  main: ["rise_C", "Rise above normal", "°C", 2, true], more: [["temperature_C", "Temperature", "°C", 1], [(v, top) => top, "Highest rise", "°C", 2]], rest: { rise_C: 0 }, range: [-0.5, 3], commands: learn("Learn normal again"),
+  zones: () => [[-1, 1, "normal"], [1, 2, "warning"], [2, 4, "alarm"]], limits: () => [[1, "Warning +1 °C"], [2, "Hot +2 °C"]],
+  steps: [["Hold a warm, dry fingertip on the chips", (v, s) => s == "WARNING" || s == "HOT"], ["Let go and let it cool", (v, s) => s == "NORMAL"]] },
+D10: { title: "Switchgear Moisture Alert", short: "Moisture Alert", function: "Humidity", sensor: "HS3003 humidity and temperature.", use: "Warns before water condenses in switchgear and causes a flashover.",
+  why: "The dew point is calculated on the board from two readings.", prep: "Leave the board on the table.",
+  main: ["humidity", "Relative humidity", "%", 0], more: [["temperature_C", "Temperature", "°C", 1], ["margin_C", "Above dew point", "°C", 1]], rest: { humidity: 50, temperature_C: 30, margin_C: 12 }, range: [0, 100], commands: [],
+  zones: v => [[0, relativeHumidity(v.temperature_C, 6), "normal"], [relativeHumidity(v.temperature_C, 6), relativeHumidity(v.temperature_C, 3), "warning"], [relativeHumidity(v.temperature_C, 3), 100, "alarm"]],
+  limits: v => [[relativeHumidity(v.temperature_C, 6), "Damp: 6 °C above dew point"], [relativeHumidity(v.temperature_C, 3), "Risk: 3 °C above dew point"]],
+  steps: [["Breathe gently near the board", (v, s) => s != "DRY"], ["Stop and let it dry", (v, s) => s == "DRY"]] },
+D11: { title: "Lift Floor-Change Detector", short: "Floor-Change Detector", function: "Air pressure", sensor: "LPS22HB pressure.", use: "Tracks which floor a lift is on, for safety and maintenance.",
+  why: "Slow weather changes are cancelled on the board, so only real movement counts.", prep: "Keep the board still. This is the starting floor.",
+  main: ["height_m", "Height from start", "m", 1, true], more: [["pressure_hPa", "Pressure", "hPa", 2], ["floor", "Floors moved", "", 0, true]], rest: { height_m: 0, floor: 0 }, range: [-4, 4], commands: learn("Learn starting floor again"),
+  zones: () => [[-6, -2, "active"], [-2, 2, "normal"], [2, 6, "active"]], limits: () => [[2, "One floor up from +2 m"], [-2, "One floor down from −2 m"]],
+  steps: [["Carry the laptop and board to another floor", (v, s) => v.floor != 0], ["Return to the starting floor", (v, s) => v.floor == 0]] },
+};
+const HIDDEN = ["D10"];      // the humidity chip on our board is faulty; empty this list to show demo 10 again
+const IDS = Object.keys(DEMOS).filter(id => !HIDDEN.includes(id));
+
+/* Board state -> [word, tone, explanation, colour sample] */
+const onOff = (name, on, how) => [name + (on ? " on" : " off"), on ? "active" : "idle", how];
+const STATES = {
+  UPRIGHT: v => ["Upright", "normal", v.tilt_deg > 15 ? "Past the limit. The alarm starts if it stays there for 1 second." : "The pole is safe."],
+  TILTED: v => ["Tilted", "alarm", v.tilt_deg > 15 ? "The pole is leaning past its limit." : "The alarm clears when the tilt falls below 12°."],
+  CLOSED: ["Closed", "idle", "No flow."], "PARTLY OPEN": ["Partly open", "warning", "The handle is between its two positions."], OPEN: ["Open", "active", "Full flow."],
+  NORMAL: ["Normal", "normal", "Nothing unusual."], MAGNET: ["Magnet detected", "alarm", "Someone may be tampering with the meter."],
+  "LAMP ON": () => ["Lamp on", "active", shown == "D08" ? "Switched on by a clap." : "Switched on by a hand, without touch."], "LAMP OFF": () => ["Lamp off", "idle", shown == "D08" ? "Clap to switch it on." : "Bring your hand close to switch it on."],
+  "WAITING FOR A SWIPE": ["Ready", "idle", "Move your hand right across the board."],
+  UP: v => onOff("Light", v.light, "Swipe up recognised."), DOWN: v => onOff("Fan", v.fan, "Swipe down recognised."), LEFT: v => onOff("Socket", v.socket, "Swipe left recognised."), RIGHT: ["All off", "idle", "Swipe right recognised."],
+  DAY: ["Day", "idle", "The street light is off."], NIGHT: ["Night", "active", "The street light is on."],
+  "LEARN WHITE FIRST": ["Learn white first", "warning", "Hold white paper above the board and press Learn white."],
+  "NO SAMPLE": ["No sample", "idle", "Hold a colour about 1 cm above the board."], UNKNOWN: ["Unknown colour", "warning", "Press a Teach button to add this colour."],
+  RED: ["Red", "idle", "R phase wire.", "#c21f2e"], YELLOW: ["Yellow", "idle", "Y phase wire.", "#f3c21b"], BLUE: ["Blue", "idle", "B phase wire.", "#2563d0"], GREEN: ["Green", "idle", "Earth wire.", "#1f9f63"], WHITE: ["White", "idle", "Reference colour.", "#ffffff"],
+  WARNING: ["Getting warm", "warning", "More than 1 °C above normal."], HOT: ["Too hot", "alarm", "More than 2 °C above normal."],
+  DRY: ["Dry", "normal", "No risk of condensation."], DAMP: ["Damp", "warning", "Getting close to the dew point."], "CONDENSATION RISK": ["Condensation risk", "alarm", "Water may form on cold parts."],
+  "SAME FLOOR": ["Same floor", "normal", "The lift has not changed floor."], "ABOVE START": ["Above start", "active", "The lift has moved up."], "BELOW START": ["Below start", "active", "The lift has moved down."],
+};
+const describe = (state, v) => state == "LEARNING" ? ["Learning normal", "idle", DEMOS[shown].learning || "Keep the board still for a moment."]
+  : typeof STATES[state] == "function" ? STATES[state](v) : STATES[state] || [state, "idle", ""];
+
+const ICONS = { normal: '<circle cx="12" cy="12" r="9.500"/><path d="M7.500 12.500l3 3 6-6.500"/>', active: '<circle cx="12" cy="12" r="9.500"/><circle cx="12" cy="12" r="4" fill="currentColor"/>', idle: '<circle cx="12" cy="12" r="9.500"/><path d="M8 12h8"/>',
+  warning: '<path d="M12 3.200L22 20.500H2z"/><path d="M12 9.800v4.700M12 17.400v.1"/>', alarm: '<path d="M8 2.500h8l5.500 5.500v8L16 21.500H8L2.500 16V8z"/><path d="M12 7v6M12 16.500v.1"/>' };
+/* soft = calm background, full = the active part, on = text placed over full */
+const TONES = { normal: { soft: "#cfe2d9", full: "#0f7a52", on: "#fff" }, idle: { soft: "#d9e0e5", full: "#5b6b77", on: "#fff" }, between: { soft: "#e9edf0", full: "#93a5b1", on: "#14202a" },
+  active: { soft: "#c3d8f3", full: "#1c5cbd", on: "#fff" }, warning: { soft: "#ffe6ad", full: "#ffc233", on: "#14202a" }, alarm: { soft: "#f3c3c7", full: "#c21f2e", on: "#fff" } };
+
+/* ---------- Drawing tools for the pictures ---------- */
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const eased = {}; let frameTime = 16;
+function ease(name, target, time = 110) {           // glide towards the newest reading instead of jumping
+  const from = eased[name] ?? target;
+  return eased[name] = still ? target : from + (target - from) * (1 - Math.exp(-frameTime / time));
+}
+const put = (id, attributes) => { const e = $("s-" + id); for (const name in attributes) e.setAttribute(name, attributes[name]); };
+const mix = (a, b, t) => "#" + [1, 3, 5].map(i => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - t) + parseInt(b.slice(i, i + 2), 16) * t).toString(16).padStart(2, "0")).join("");
+const polar = (x, y, r, a) => [x + r * Math.sin(a * Math.PI / 180), y - r * Math.cos(a * Math.PI / 180)].map(n => +n.toFixed(1));
+const arc = (x, y, r, a, b) => `M${polar(x, y, r, a)}A${r} ${r} 0 0 1 ${polar(x, y, r, b)}`;
+const fade = (id, stops, across) => `<linearGradient id="${id}" ${across == "page" ? 'gradientUnits="userSpaceOnUse" x2="0" y2="360"' : across ? "" : 'x2="0" y2="1"'}>${stops.map(([at, colour, opacity = 1]) => `<stop offset="${at}" stop-color="${colour}" stop-opacity="${opacity}"/>`).join("")}</linearGradient>`;
+const nano = (x, y) => `<g transform="translate(${x} ${y})"><rect y="8" width="124" height="4" fill="#14202a" opacity=".25"/><rect width="124" height="9" rx="2" fill="#0b5f7e"/><rect width="124" height="3" rx="1.500" fill="#3a9cbc"/><rect x="-8" y="-9" width="22" height="10" rx="2" fill="#c3ced5"/><rect x="34" y="-6" width="26" height="7" rx="1" fill="#22313c"/><rect x="78" y="-5" width="12" height="6" rx="1" fill="#22313c"/><rect x="98" y="-4" width="8" height="5" rx="1" fill="#22313c"/></g>`;
+const ROOM = `<defs>${fade("dim", [[0, "#51616e"], [1, "#35434e"]], "page")}${fade("lit", [[0, "#fdf3da"], [1, "#efdcb0"]], "page")}${fade("beam", [[0, "#fff0b8", .85], [1, "#ffe08a", 0]])}${fade("shade", [[0, "#1d86ab"], [.5, "#006a96"], [1, "#004c6d"]], 1)}</defs>
+  <rect x="-300" y="-200" width="1240" height="760" fill="url(#dim)"/><rect id="s-lit" x="-300" y="-200" width="1240" height="760" fill="url(#lit)" opacity="0"/><rect x="-300" y="296" width="1240" height="264" fill="#2a363f"/><rect id="s-table" x="-300" y="296" width="1240" height="264" fill="#a77f58" opacity="0"/><rect x="-300" y="296" width="1240" height="5" fill="#fff" opacity=".18"/>`;
+const lamp = x => `<g transform="translate(${x} 0)"><path id="s-beam" d="M-54 128L-190 296H190L54 128Z" fill="url(#beam)" opacity="0"/><path d="M0 -200V70" stroke="#1a252e" stroke-width="4"/><path d="M-64 126C-62 84 -36 68 0 68S62 84 64 126Z" fill="url(#shade)"/><path d="M-52 116C-47 90 -30 77 -6 75" stroke="#9fd6e8" stroke-width="4" fill="none" stroke-linecap="round" opacity=".75"/><ellipse id="s-bulb" cy="127" rx="30" ry="9" fill="#8fa1ac"/></g>`;
+const light = on => { const x = ease("lamp", on ? 1 : 0, 90); put("lit", { opacity: x }); put("table", { opacity: x }); put("beam", { opacity: x }); put("bulb", { fill: mix("#8fa1ac", "#fff7d6", x) }); };
+const insulator = (x, y) => `<path d="M${x - 5} ${y}v-6h-5v-5h4v-4h-3v-6h18v6h-3v4h4v5h-5v6z" fill="#f4f7f8"/><path d="M${x + 1} ${y}v-21h8v6h-3v4h4v5h-5v6z" fill="#c4d0d7"/>`;
+const FLOORS = [4, 3, 2, 1, 0, -1, -2, -3, -4];
+const house = (path, colour) => `<path d="${path}" fill="${colour}"/>`;
+
+/* The middle 620 x 284 units always fit; a wider or taller window only shows more background */
+new ResizeObserver(() => { const e = $("scene"), shape = e.clientWidth / e.clientHeight; if (!(shape > 0 && shape < 9)) return; const w = Math.max(620, 284 * shape), h = w / shape; e.setAttribute("viewBox", [320 - w / 2, 180 - h / 2, w, h].map(n => n.toFixed(1)).join(" ")); }).observe($("scene"));
+
+/* ---------- One picture per demo: svg is drawn once, draw() runs on every frame ---------- */
+const SCENES = {
+D01: { svg: `<defs>${fade("sky", [[0, "#a9d0e2"], [1, "#f3f7f6"]], "page")}${fade("wood", [[0, "#b8916e"], [.4, "#8f6b4e"], [1, "#5f4430"]], 1)}${fade("tank", [[0, "#d5dfe4"], [.45, "#94a6b1"], [1, "#566975"]], 1)}</defs>
+  <rect x="-300" y="-200" width="1240" height="760" fill="url(#sky)"/><path d="M-300 230C-120 190 60 222 200 228S330 192 420 214 640 200 940 226V560H-300Z" fill="#c3d6d8"/><path d="M-300 262C-60 238 140 266 260 256S450 240 520 256 760 248 940 262V560H-300Z" fill="#a5c0b6"/><path d="M-300 298C160 284 420 286 940 300V560H-300Z" fill="#7d9f8b"/>
+  <g stroke="#8a9d9d" stroke-width="4"><path d="M84 284V178M62 190H106M566 284V178M544 190H588"/></g>
+  <path id="s-zone" d="M320 318L253.700 70.700A256 256 0 0 1 386.300 70.700Z" opacity=".5" fill="#fff"/><path d="M320 318L253.700 70.700M320 318L386.300 70.700" stroke="#14202a" stroke-width="1.500" stroke-dasharray="7 5"/><text class="tag" x="394" y="72">15° limit</text>
+  <g fill="none" stroke="#3c4e5b" stroke-width="1.800"><path id="s-wire0"/><path id="s-wire1"/><path id="s-wire2"/></g><ellipse cx="336" cy="320" rx="58" ry="6" fill="#3f5f50" opacity=".4"/>
+  <g id="s-pole"><rect x="-66" y="-176" width="52" height="74" rx="8" fill="url(#tank)"/><path d="M-55 -164v52M-45 -164v52M-35 -164v52M-25 -164v52" stroke="#4d606c" stroke-width="2" opacity=".6"/><rect x="-70" y="-182" width="60" height="9" rx="3" fill="#7d909c"/><path d="M-54 -182v-10M-26 -182v-10" stroke="#f4f7f8" stroke-width="6" stroke-linecap="round"/><rect x="-18" y="-150" width="14" height="8" fill="#3c4e5b"/><path d="M-8 0L-5.500 -248H5.500L8 0Z" fill="url(#wood)"/><path d="M-46 -202L0 -166L46 -202" stroke="#6b7f8c" stroke-width="4" fill="none"/><rect x="-80" y="-213" width="160" height="12" rx="2" fill="#7b5a41"/><rect x="-80" y="-213" width="160" height="4" rx="2" fill="#b8916e"/>${insulator(-68, -213)}${insulator(68, -213)}${insulator(0, -247)}</g>`,
+  draw(v, s) {
+    const a = ease("tilt", clamp(v.tilt_deg, 0, 68)), c = Math.cos(a * Math.PI / 180), n = Math.sin(a * Math.PI / 180);
+    put("pole", { transform: `translate(320 318) rotate(${a})` }); put("zone", { fill: s == "TILTED" ? "#c21f2e" : "#ffffff", opacity: s == "TILTED" ? .22 : .45 });
+    [[-68, -234], [0, -268], [68, -234]].forEach(([dx, dy], i) => { const x = 320 + dx * c - dy * n, y = 318 + dx * n + dy * c, l = 64 + i * 20, r = 546 + i * 20;
+      put("wire" + i, { d: `M${l} 186Q${(l + x) / 2} ${(186 + y) / 2 + 34} ${x} ${y}Q${(r + x) / 2} ${(186 + y) / 2 + 34} ${r} 186` }); });
+  } },
+D02: { svg: `<defs>${fade("floor", [[0, "#eef2f4"], [1, "#d3dce2"]], "page")}${fade("pipe", [[0, "#dbe4e9"], [.22, "#f8fafb"], [.6, "#aebcc5"], [1, "#74868f"]])}${fade("steel", [[0, "#9fb0ba"], [.25, "#d5dfe4"], [.65, "#8799a4"], [1, "#54666f"]])}${fade("grip", [[0, "#e04a55"], [.4, "#c21f2e"], [1, "#86131e"]], 1)}<clipPath id="glass"><rect x="18" y="192" width="112" height="50" rx="12"/><rect x="510" y="192" width="112" height="50" rx="12"/></clipPath></defs>
+  <rect x="-300" y="-200" width="1240" height="760" fill="url(#floor)"/><g transform="translate(0 6)"><rect x="-300" y="258" width="1240" height="18" fill="#9fb0ba" opacity=".45"/><rect x="-300" y="174" width="1240" height="86" fill="url(#pipe)"/>
+  <rect x="18" y="192" width="112" height="50" rx="12" fill="#22313c"/><rect x="510" y="192" width="112" height="50" rx="12" fill="#22313c"/><g clip-path="url(#glass)"><rect x="18" y="192" width="112" height="50" fill="#2f8fcb"/><rect id="s-water" x="510" y="242" width="112" height="50" fill="#2f8fcb"/><path id="s-in" d="M-20 208H200M-34 226H200" stroke="#bfe4f7" stroke-width="3" stroke-dasharray="18 26" stroke-linecap="round"/><path id="s-out" d="M470 208H680M456 226H680" stroke="#bfe4f7" stroke-width="3" stroke-dasharray="18 26" stroke-linecap="round"/><path d="M18 198H130M510 198H622" stroke="#fff" stroke-width="5" opacity=".3"/></g>
+  <path d="M196 180C232 156 268 146 320 146S408 156 444 180V254C408 278 372 288 320 288S232 278 196 254Z" fill="url(#steel)"/>
+  ${[176, 440].map(x => `<rect x="${x}" y="154" width="24" height="126" rx="4" fill="url(#steel)"/><path d="M${x + 12} 166v.1M${x + 12} 268v.1" stroke="#3c4e5b" stroke-width="9" stroke-linecap="round"/>`).join("")}
+  <g fill="none" stroke-width="9"><path d="${arc(320, 217, 160, 0, 19.5)}" stroke="#93a5b1"/><path d="${arc(320, 217, 160, 20.5, 69.5)}" stroke="#ffc233"/><path d="${arc(320, 217, 160, 70.5, 90)}" stroke="#1c5cbd"/></g><text class="tag" x="306" y="65" text-anchor="end">Closed 0°</text><text class="tag" x="488" y="152">Open 90°</text>
+  <circle cx="320" cy="217" r="42" fill="#3c4e5b"/><circle cx="320" cy="217" r="42" fill="url(#steel)" opacity=".75"/><g id="s-lever"><path d="M-13 26V-60H13V26A13 13 0 0 1 -13 26Z" fill="#54666f"/><rect x="-16" y="-147" width="32" height="101" rx="16" fill="url(#grip)"/><path d="M-8 -130V-66" stroke="#f19aa1" stroke-width="4" stroke-linecap="round" opacity=".8"/></g><path d="M320 199l15.600 9v18l-15.600 9 -15.600 -9v-18z" fill="#22313c"/><circle cx="320" cy="217" r="6" fill="#93a5b1"/></g>`,
+  draw(v) {
+    const a = ease("angle", clamp(v.angle_deg, 0, 100)), open = clamp((a - 8) / 72, 0, 1); eased.flow = ((eased.flow || 0) + open * frameTime * .16) % 44;
+    put("lever", { transform: `translate(320 217) rotate(${a})` }); put("water", { y: 242 - 50 * Math.min(1, open * 1.3) }); put("in", { "stroke-dashoffset": -eased.flow }); put("out", { "stroke-dashoffset": -eased.flow, opacity: open > .3 ? 1 : 0 });
+  } },
+D03: { svg: `<defs>${fade("wall", [[0, "#eef0f0"], [1, "#d2d9dc"]], "page")}${fade("case", [[0, "#ffffff"], [1, "#d6dfe4"]], 1)}${fade("magnet", [[0, "#e24b57"], [.5, "#c21f2e"], [1, "#8a1520"]])}</defs>
+  <rect x="-300" y="-200" width="1240" height="760" fill="url(#wall)"/><rect x="164" y="38" width="226" height="540" rx="12" fill="#8fa1ac" opacity=".5"/><rect x="150" y="26" width="226" height="540" rx="12" fill="#a9b8c1"/><rect x="150" y="26" width="226" height="5" rx="2" fill="#dbe4e9"/>
+  <rect x="180" y="58" width="172" height="204" rx="22" fill="#74868f" opacity=".6"/><rect id="s-case" x="174" y="50" width="172" height="204" rx="22" fill="url(#case)" stroke="#c21f2e" stroke-width="0"/><rect x="190" y="66" width="140" height="66" rx="10" fill="#22313c"/><rect x="198" y="74" width="124" height="50" rx="5" fill="#b9cba4"/><text id="s-lcd" x="260" y="109" text-anchor="middle" style="font:600 27px var(--display)" fill="#1f2b20"></text>
+  <path d="M192 158h86M192 174h116M192 190h64" stroke="#a9b8c1" stroke-width="5" stroke-linecap="round"/><circle cx="318" cy="158" r="8" fill="#5b6b77"/><circle id="s-led" cx="318" cy="158" r="6"/><path d="M200 62C220 56 280 56 322 62" stroke="#fff" stroke-width="5" stroke-linecap="round" fill="none"/>
+  <rect x="188" y="214" width="144" height="62" rx="8" fill="#c3ced5"/><rect x="188" y="214" width="144" height="5" rx="2" fill="#eef3f5"/>${[212, 308].map(x => `<circle cx="${x}" cy="246" r="9" fill="#93a5b1"/><path d="M${x - 5} 249l10 -6" stroke="#3c4e5b" stroke-width="3"/>`).join("")}<rect x="236" y="276" width="48" height="290" fill="#74868f"/><rect x="236" y="276" width="14" height="290" fill="#a9b8c1"/>
+  <g id="s-magnet"><g id="s-field" fill="none" stroke="#c21f2e" stroke-width="3" stroke-linecap="round"><path d="M-6 -42C-28 -42 -28 42 -6 42"/><path d="M-6 -50C-54 -56 -54 56 -6 50"/><path d="M-6 -58C-80 -74 -80 74 -6 58"/></g><path d="M6 -56H72A66 66 0 0 1 72 76H6V34H70A24 24 0 0 0 70 -14H6Z" fill="#54666f" opacity=".35"/><path d="M0 -66H66A66 66 0 0 1 66 66H0V24H64A24 24 0 0 0 64 -24H0Z" fill="url(#magnet)"/><path d="M0 -66H30V-24H0ZM0 24H30V66H0Z" fill="#dbe4e9"/><path d="M4 -61H66C100 -61 124 -36 127 -8" stroke="#f3a3aa" stroke-width="4" fill="none" stroke-linecap="round" opacity=".9"/></g>`,
+  draw(v, s) {
+    const near = ease("near", clamp(Math.sqrt(v.change_uT / 100), 0, 1)), alarm = s == "MAGNET"; put("magnet", { transform: `translate(${560 - near * 176} 152)` }); put("field", { opacity: near });
+    put("led", { fill: alarm ? "#ff4454" : "#4fce98" }); put("case", { "stroke-width": alarm ? 7 : 0 }); $("s-lcd").textContent = alarm ? "TAMPER" : "04271.6 kWh"; $("s-lcd").style.fontSize = alarm ? "27px" : "20px";
+  } },
+D04: { svg: `${ROOM}${lamp(456)}<g id="s-rays" fill="none" stroke="#7cc6e2" stroke-width="4" stroke-linecap="round"><path d="M176 268a24 24 0 0 1 32 0"/><path d="M164 252a42 42 0 0 1 56 0"/><path d="M152 236a60 60 0 0 1 80 0"/></g>${nano(108, 286)}
+  <g id="s-hand"><path d="M-300 -66L58 -54V8L-300 14Z" fill="#eef3f5"/><path d="M-300 -12L58 -14V8L-300 14Z" fill="#c3ced5"/><path d="M52 -52H84V4H52Z" fill="#2b6fb0"/><path d="M82 -48C112 -56 142 -54 168 -46L246 -26C261 -22 259 -5 243 -6L196 -7C178 5 150 9 122 7C104 7 92 5 82 3Z" fill="#4b97da"/><path d="M82 -14C120 -9 160 -8 196 -7C178 5 150 9 122 7C104 7 92 5 82 3Z" fill="#3279bd"/><path d="M84 -45C112 -52 142 -50 167 -42L240 -24" stroke="#a5cef0" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M124 3C134 20 156 27 170 18C178 12 170 4 160 3Z" fill="#3d87cc"/><path d="M198 -20L244 -15" stroke="#2b6fb0" stroke-width="2.500" stroke-linecap="round"/></g>`,
+  draw(v, s) { const near = ease("hand", 1 - clamp(v.proximity, 0, 255) / 255); put("hand", { transform: `translate(0 ${106 + near * 116})` }); put("rays", { opacity: .25 + near * .75 }); light(s == "LAMP ON"); } },
+D05: { svg: `<defs>${fade("wall", [[0, "#f2f5f6"], [1, "#d9e1e6"]], "page")}${fade("beam", [[0, "#ffe08a", .9], [1, "#ffe08a", 0]])}${fade("shade", [[0, "#1d86ab"], [.5, "#006a96"], [1, "#004c6d"]], 1)}${fade("plate", [[0, "#ffffff"], [1, "#dbe4e9"]])}</defs><rect x="-300" y="-200" width="1240" height="760" fill="url(#wall)"/><rect x="-300" y="306" width="1240" height="254" fill="#b9a68c"/><rect x="-300" y="306" width="1240" height="4" fill="#d9cab4"/>
+  <g transform="translate(92 96)"><path id="s-beam" d="M-36 0L-64 92H64L36 0Z" fill="url(#beam)" opacity="0"/><path d="M0 -300V-44" stroke="#22313c" stroke-width="4"/><path d="M-43 0C-41 -30 -24 -45 0 -45S41 -30 43 0Z" fill="url(#shade)"/><path d="M-33 -8C-30 -24 -19 -34 -4 -36" stroke="#9fd6e8" stroke-width="4" fill="none" stroke-linecap="round" opacity=".75"/><ellipse id="s-bulb" rx="21" ry="6.500"/></g>
+  <g transform="translate(244 112)"><path d="M-7 54H7V76H-7Z" fill="#93a5b1"/><rect x="-32" y="74" width="64" height="9" rx="4.500" fill="#74868f"/><circle r="58" fill="#c3ced5"/><circle r="53" fill="#eef3f5"/><g id="s-blades">${[0, 120, 240].map(a => `<path transform="rotate(${a})" d="M-4 -7C-25 -18 -21 -46 0 -48C20 -48 18 -21 6 -6Z" fill="#54788c"/>`).join("")}</g><g fill="none" stroke="#93a5b1" stroke-width="2"><circle r="53"/><circle r="37"/><circle r="21"/></g><circle r="10" fill="#22313c"/></g>
+  <g transform="translate(396 118)"><rect x="-42" y="-46" width="94" height="104" rx="12" fill="#93a5b1" opacity=".5"/><rect x="-47" y="-52" width="94" height="104" rx="12" fill="url(#plate)"/><circle cy="-18" r="10.500" fill="#22313c"/><circle cx="-21" cy="18" r="8.500" fill="#22313c"/><circle cx="21" cy="18" r="8.500" fill="#22313c"/><circle id="s-neon" cx="34" cy="-39" r="5.500"/></g>
+  <g transform="translate(548 118)"><rect x="-42" y="-46" width="94" height="104" rx="12" fill="#93a5b1" opacity=".5"/><rect x="-47" y="-52" width="94" height="104" rx="12" fill="url(#plate)"/><path id="s-master" d="M-14 -15A21 21 0 1 0 14 -15M0 -27V-3" fill="none" stroke-width="7" stroke-linecap="round"/></g>
+  ${[["UP", 92, -22, 0, "Light"], ["DOWN", 244, -17, 180, "Fan"], ["LEFT", 396, -28, -90, "Socket"], ["RIGHT", 548, -26, 90, "All off"]].map(([way, x, dx, turn, name]) => `<g transform="translate(${x + dx} 232)"><circle id="s-${way}" r="15" stroke="#5b6b77" stroke-width="2"/><path id="s-${way}arrow" transform="rotate(${turn})" d="M0 7V-7M-5.500 -1.500L0 -7L5.500 -1.500" fill="none" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round"/><text class="tag" x="23" y="5">${name}</text></g>`).join("")}
+  ${nano(236, 296)}<g fill="none" stroke="#1d86ab" stroke-width="4" stroke-linecap="round" opacity=".55"><path d="M304 280a24 24 0 0 1 32 0"/><path d="M292 265a42 42 0 0 1 56 0"/></g>`,
+  draw(v, s) { const on = ease("lamp", v.light ? 1 : 0, 90), speed = ease("speed", v.fan ? 1 : 0, 500); eased.turn = ((eased.turn || 0) + speed * frameTime * .75) % 360; put("beam", { opacity: on }); put("bulb", { fill: mix("#8fa1ac", "#fff3bf", on) }); put("blades", { transform: `rotate(${eased.turn})` });
+    put("neon", { fill: v.socket ? "#ff6a3d" : "#a9b8c1" }); put("master", { stroke: s == "RIGHT" ? "#1c5cbd" : "#93a5b1" }); for (const way of ["UP", "DOWN", "LEFT", "RIGHT"]) { put(way, { fill: s == way ? "#1c5cbd" : "#ffffff", stroke: s == way ? "#1c5cbd" : "#5b6b77" }); put(way + "arrow", { stroke: s == way ? "#ffffff" : "#14202a" }); } } },
+D06: { svg: `<defs>${fade("day", [[0, "#8fc6e3"], [1, "#eef6f6"]], "page")}${fade("night", [[0, "#0c1830"], [1, "#33486a"]], "page")}${fade("beam", [[0, "#ffe9a3", .85], [1, "#ffdc78", .12]])}${fade("post", [[0, "#74868f"], [1, "#22313c"]], 1)}</defs>
+  <rect x="-300" y="-200" width="1240" height="760" fill="url(#day)"/><circle id="s-sun" cx="112" cy="74" r="30" fill="#ffcf4a"/><g fill="#fff" opacity=".85"><path d="M206 72a16 16 0 0 1 30-8a20 20 0 0 1 37 6a13 13 0 0 1 4 26H214a13 13 0 0 1-8-24Z"/><path d="M520 58a12 12 0 0 1 23-6a15 15 0 0 1 28 5a10 10 0 0 1 3 20H526a10 10 0 0 1-6-19Z"/></g>
+  ${house("M-300 180H-240V130H-170V200H-110V150H-60V190H-10V140H52V104H100V176H148V128H204V188H262V146H316V206H366V164H414V118H470V182H520V140H566V200H640V150H700V190H760V130H840V180H940V290H-300Z", "#b7cfdb")}${house("M-300 220H-210V190H-130V236H-60V204H22V170H86V226H150V196H226V238H300V212H380V240H456V188H522V232H600V206H690V236H780V200H860V230H940V290H-300Z", "#8fafbf")}
+  <g id="s-night" opacity="0"><rect x="-300" y="-200" width="1240" height="500" fill="url(#night)"/><path d="M108.020 50.330A24 24 0 1 0 134.210 83.080A21 21 0 0 1 108.020 50.330Z" fill="#f3efd9"/><g fill="#fff">${[[40, 40], [190, 34], [250, 84], [300, 40], [470, 36], [560, 74], [608, 30], [30, 112], [-60, 60], [700, 50], [400, 28]].map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="${i % 3 ? 1.6 : 2.4}"/>`).join("")}</g>${house("M-300 180H-240V130H-170V200H-110V150H-60V190H-10V140H52V104H100V176H148V128H204V188H262V146H316V206H366V164H414V118H470V182H520V140H566V200H640V150H700V190H760V130H840V180H940V290H-300Z", "#25385a")}${house("M-300 220H-210V190H-130V236H-60V204H22V170H86V226H150V196H226V238H300V212H380V240H456V188H522V232H600V206H690V236H780V200H860V230H940V290H-300Z", "#152541")}<g fill="#ffd978">${[[62, 122], [80, 140], [62, 158], [170, 146], [188, 164], [450, 134], [450, 152], [534, 156], [36, 188], [62, 206], [172, 212], [204, 226], [474, 206], [496, 222], [620, 222], [330, 228]].map(([x, y]) => `<rect x="${x}" y="${y}" width="8" height="10"/>`).join("")}</g></g>
+  <rect x="-300" y="286" width="1240" height="18" fill="#c5cfd5"/><rect x="-300" y="302" width="1240" height="260" fill="#5b6b77"/><path d="M-290 334H940" stroke="#f4f7f8" stroke-width="5" stroke-dasharray="44 34"/><rect id="s-dusk" x="-300" y="286" width="1240" height="280" fill="#0c1830" opacity="0"/>
+  <path id="s-cone" d="M296 76H352L452 320H190Z" fill="url(#beam)" opacity="0"/><ellipse id="s-pool" cx="321" cy="320" rx="142" ry="17" fill="#ffe9a3" opacity="0"/><path d="M432 288L436 92C436 62 416 52 372 52" stroke="url(#post)" stroke-width="9" fill="none" stroke-linecap="round"/><rect x="420" y="284" width="26" height="14" rx="3" fill="#22313c"/><path d="M284 66C286 52 298 46 314 46H372V60C372 66 368 68 362 68H290Z" fill="#22313c"/><rect id="s-bulb" x="294" y="67" width="60" height="7" rx="3" fill="#93a5b1"/>`,
+  draw(v, s) { const night = ease("night", s == "NIGHT" ? 1 : 0, 220); put("night", { opacity: night }); put("dusk", { opacity: night * .62 }); put("sun", { opacity: clamp(v.light_percent / 90, .35, 1) }); put("cone", { opacity: night }); put("pool", { opacity: night * .5 }); put("bulb", { fill: mix("#93a5b1", "#fff3bf", night) }); } },
+D07: { svg: `<defs>${fade("bench", [[0, "#f3f5f7"], [1, "#dbe3e8"]], "page")}${fade("block", [[0, "#b9c6ce"], [1, "#8799a4"]], 1)}${fade("copper", [[0, "#f0b98c"], [.5, "#c9814c"], [1, "#8c5227"]])}${fade("white", [[0, "#ffffff", .1], [1, "#ffffff", .95]])}</defs><rect x="-300" y="-200" width="1240" height="760" fill="url(#bench)"/><rect x="-300" y="312" width="1240" height="250" fill="#a9b8c1"/><rect x="-300" y="312" width="1240" height="4" fill="#dbe4e9"/>
+  <path d="M96 296L40 196H216L140 296Z" fill="url(#white)"/>${nano(54, 302)}<rect x="448" y="38" width="110" height="262" rx="8" fill="#74868f" opacity=".5"/>
+  ${[["RED", 66, "#c21f2e", "R phase"], ["YELLOW", 130, "#f3c21b", "Y phase"], ["BLUE", 194, "#2563d0", "B phase"], ["GREEN", 258, "#1f9f63", "Earth"]].map(([id, y, colour, name]) => `<rect x="440" y="${y - 31}" width="110" height="60" rx="5" fill="url(#block)"/><rect x="440" y="${y - 31}" width="110" height="4" rx="2" fill="#eef3f5" opacity=".8"/><rect x="440" y="${y - 13}" width="34" height="26" rx="4" fill="#22313c"/><circle cx="498" cy="${y}" r="13" fill="#dbe4e9"/><path d="M491 ${y + 4}l14-8" stroke="#54666f" stroke-width="4"/><rect x="522" y="${y - 31}" width="28" height="60" rx="5" fill="${colour}"/><rect id="s-${id}" x="436" y="${y - 35}" width="118" height="68" rx="8" fill="none" stroke="#14202a" stroke-width="4" opacity="0"/><text class="tag" x="566" y="${y + 5}">${name}</text>`).join("")}
+  <g id="s-wire"><path id="s-shadow" fill="none" stroke="#54666f" stroke-width="40" opacity=".22" transform="translate(4 14)"/><rect id="s-tip" x="380" width="58" height="20" fill="url(#copper)"/><path id="s-body" fill="none" stroke-width="42"/><path id="s-under" fill="none" stroke="#14202a" stroke-width="13" opacity=".2" transform="translate(0 14)"/><path id="s-shine" fill="none" stroke="#fff" stroke-width="7" opacity=".5" transform="translate(0 -11)"/></g>`,
+  draw(v, s) { const row = { RED: 66, YELLOW: 130, BLUE: 194, GREEN: 258 }[s], colour = { RED: "#c21f2e", YELLOW: "#f3c21b", BLUE: "#2563d0", GREEN: "#1f9f63", WHITE: "#f4f6f7" }[s], here = colour || s == "UNKNOWN", y = ease("row", row || 176, 130), x = ease("slide", here ? (row ? 0 : -46) : -190, 130);
+    const path = `M-420 188C120 188 216 ${y} 330 ${y}H386`; for (const id of ["shadow", "body", "under", "shine"]) put(id, { d: path }); put("tip", { y: y - 10 }); put("body", { stroke: colour || "#a9b8c1" }); put("wire", { transform: `translate(${x} 0)` }); for (const id of ["RED", "YELLOW", "BLUE", "GREEN"]) put(id, { opacity: s == id ? 1 : 0 }); } },
+D08: { svg: `<defs>${fade("mesh", [[0, "#dbe4e9"], [.4, "#93a5b1"], [1, "#4d5f6b"]], 1)}</defs>${ROOM}${lamp(470)}<ellipse cx="176" cy="300" rx="66" ry="8" fill="#14202a" opacity=".4"/><rect x="120" y="284" width="104" height="14" rx="7" fill="#22313c"/><rect x="120" y="284" width="104" height="4" rx="2" fill="#74868f"/><path d="M172 286V232" stroke="#54666f" stroke-width="10"/><path d="M118 142V166A54 54 0 0 0 226 166V142" stroke="#22313c" stroke-width="10" fill="none" stroke-linecap="round"/><rect x="130" y="56" width="84" height="148" rx="42" fill="url(#mesh)"/><path d="M130 146H214V162A42 42 0 0 1 130 162Z" fill="#22313c"/><path d="M130 146H214" stroke="#dbe4e9" stroke-width="5"/><g stroke="#2f3f4b" stroke-width="3" opacity=".45"><path d="M140 80H204M133 94H211M131 108H213M131 122H213M150 62V144M172 58V144M194 62V144"/></g><path d="M146 84C148 74 154 67 162 64" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round" opacity=".7"/>
+  <g fill="none" stroke="#7cc6e2" stroke-width="8" stroke-linecap="round"><path id="s-a0" d="M248 92a34 34 0 0 1 0 50"/><path id="s-a1" d="M272 72a62 62 0 0 1 0 90"/><path id="s-a2" d="M296 52a92 92 0 0 1 0 130"/></g>`,
+  draw(v, s) { const loud = ease("loud", clamp(v.loudness / v.limit, 0, 1.2), 70); [.12, .5, .9].forEach((from, i) => put("a" + i, { opacity: clamp((loud - from) / .15, .1, 1) })); light(s == "LAMP ON"); } },
+D09: { svg: `<defs>${fade("wall", [[0, "#eef2f4"], [1, "#d0dae0"]], "page")}${fade("box", [[0, "#dbe4e9"], [1, "#a9b8c1"]], 1)}${fade("bar", [[0, "#f3c29a"], [.4, "#cf8a55"], [1, "#8f5429"]], 1)}<radialGradient id="glow"><stop stop-color="#fff0b0"/><stop offset=".3" stop-color="#ff9a3d" stop-opacity=".85"/><stop offset="1" stop-color="#ff5a2a" stop-opacity="0"/></radialGradient></defs><rect x="-300" y="-200" width="1240" height="760" fill="url(#wall)"/>
+  <rect x="142" y="38" width="290" height="300" rx="10" fill="#74868f" opacity=".4"/><rect x="130" y="26" width="290" height="308" rx="10" fill="url(#box)"/><rect x="146" y="42" width="258" height="276" rx="4" fill="#2f3f4b"/><path d="M146 42H404V54H158V318H146Z" fill="#14202a" opacity=".45"/>
+  <path d="M130 26L62 48V322L130 334Z" fill="#93a5b1"/><path d="M130 26L62 48V54L130 33Z" fill="#dbe4e9"/><path d="M96 130L116 170H76Z" fill="#ffc233" stroke="#22313c" stroke-width="3" stroke-linejoin="round"/><path d="M99 142l-8 13h7l-3 10 9-13h-7l4-10z" fill="#22313c"/>
+  ${[196, 262, 328].map(x => `<rect x="${x + 5}" y="60" width="30" height="154" fill="#14202a" opacity=".35"/><rect x="${x}" y="54" width="30" height="156" fill="url(#bar)"/>`).join("")}<circle id="s-heat" cx="277" cy="134" r="92" fill="url(#glow)" opacity="0"/>
+  ${[196, 262, 328].map((x, i) => `<rect ${i == 1 ? 'id="s-joint"' : ""} x="${x - 6}" y="112" width="42" height="44" rx="4" fill="#c98a5a"/><rect x="${x - 6}" y="112" width="42" height="4" rx="2" fill="#fff" opacity=".45"/><path d="M${x + 15} 124v.1M${x + 15} 144v.1" stroke="#54666f" stroke-width="10" stroke-linecap="round"/>`).join("")}
+  ${[164, 212, 260, 308, 356].map(x => `<rect x="${x}" y="226" width="42" height="76" rx="4" fill="#eef3f5"/><rect x="${x}" y="286" width="42" height="16" rx="4" fill="#c3ced5"/><rect x="${x + 12}" y="246" width="18" height="30" rx="3" fill="#22313c"/><rect x="${x + 12}" y="246" width="18" height="12" rx="3" fill="#54788c"/>`).join("")}
+  <path d="M300 134H452" stroke="#14202a" stroke-width="2"/><circle cx="300" cy="134" r="5" fill="#14202a"/><text id="s-value" x="462" y="140" style="font:600 34px var(--display)" fill="#14202a"></text><text class="tag" x="462" y="164">at this joint</text>`,
+  draw(v) { const heat = ease("heat", clamp(v.rise_C / 2.4, 0, 1), 200); put("heat", { opacity: heat }); put("joint", { fill: heat < .5 ? mix("#c98a5a", "#ff6a2f", heat * 2) : mix("#ff6a2f", "#ffe79a", heat * 2 - 1) }); $("s-value").textContent = v.temperature_C ? v.temperature_C.toFixed(1) + " °C" : ""; } },
+D10: { svg: `<defs>${fade("room", [[0, "#e6eef2"], [1, "#c6d3db"]], "page")}${fade("sheet", [[0, "#cfdae0"], [.5, "#a9b8c1"], [1, "#7f929d"]], 1)}${fade("drop", [[0, "#d9f0fb"], [1, "#3c9bd0"]])}${fade("scale", [[0, "#d8694a"], [1, "#2f8fcb"]])}</defs><rect x="-300" y="-200" width="1240" height="760" fill="url(#room)"/><rect x="102" y="38" width="268" height="300" rx="10" fill="#74868f" opacity=".4"/><rect x="90" y="26" width="268" height="310" rx="10" fill="url(#sheet)"/><rect x="90" y="26" width="268" height="5" rx="2" fill="#f4f7f8"/>
+  <path d="M116 60H332M116 74H332M116 88H332M116 102H332" stroke="#54666f" stroke-width="6" stroke-linecap="round" opacity=".7"/><rect x="336" y="160" width="9" height="46" rx="4" fill="#3c4e5b"/>${[[130, 150, 1.1], [172, 190, 1.5], [220, 142, 1], [262, 214, 1.7], [304, 158, 1.2], [146, 246, 1.4], [204, 268, 1.1], [246, 164, .9], [296, 272, 1.5], [118, 208, .9], [186, 132, .8], [318, 232, .9], [232, 296, 1.2], [160, 296, 1]].map(([x, y, k], i) => `<g id="s-d${i}" transform="translate(${x} ${y}) scale(${k})" opacity="0"><path d="M0 -13C0 -13 -9 -1 -9 5a9 9 0 0 0 18 0C9 -1 0 -13 0 -13Z" fill="url(#drop)"/><path d="M-4 5a4 4 0 0 0 3 4" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"/></g>`).join("")}
+  <rect x="428" y="50" width="16" height="262" rx="8" fill="url(#scale)"/><path d="M450 84l14-8v16z" fill="#14202a"/><text id="s-air" class="tag" x="472" y="89"></text><path id="s-dew" d="M450 0l14-8v16z" fill="#14202a"/><text id="s-dewText" class="tag" x="472"></text>`,
+  draw(v, s) { const margin = ease("margin", clamp(v.margin_C, 0, 12), 160), wet = clamp((6.5 - margin) / 5, 0, 1) * 14, low = 84 + margin * 17; put("dew", { transform: `translate(0 ${low})` }); put("dewText", { y: Math.max(low, 106) + 5 }); $("s-air").textContent = s ? `Air ${v.temperature_C.toFixed(1)} °C` : "Air"; $("s-dewText").textContent = s ? `Dew point ${(v.temperature_C - v.margin_C).toFixed(1)} °C` : "Dew point"; for (let i = 0; i < 14; i++) put("d" + i, { opacity: clamp(wet - i, 0, 1) }); } },
+D11: { svg: `<defs>${fade("sky", [[0, "#b4d5e4"], [1, "#f1f5f5"]], "page")}${fade("car", [[0, "#1d86ab"], [.5, "#006a96"], [1, "#004c6d"]], 1)}${fade("shaft", [[0, "#22313c"], [.5, "#3c4e5b"], [1, "#22313c"]], 1)}</defs><rect x="-300" y="-200" width="1240" height="760" fill="url(#sky)"/>${house("M-300 210H-220V150H-140V230H-70V180H10V120H70V200H180V560H-300ZM470 560V160H520V210H570V130H630V190H700V150H780V220H860V170H940V560Z", "#bcd0da")}${house("M-300 270H-180V230H-60V280H40V236H96V312H180V560H-300ZM480 560V270H560V240H640V290H740V230H840V280H940V560Z", "#9ab6c4")}
+  <rect x="186" y="-200" width="292" height="760" fill="#54666f" opacity=".35"/><rect x="176" y="-200" width="292" height="760" fill="#eef2f4"/>${FLOORS.map((n, i) => `<rect id="s-f${n}" x="176" y="${153 - n * 54}" width="292" height="54" fill="#c3d8f3" opacity="0"/><path d="M176 ${207 - n * 54}H468" stroke="#8799a4" stroke-width="5"/>${[194, 236, 376, 418].map((x, k) => `<rect x="${x}" y="${164 - n * 54}" width="32" height="30" rx="2" fill="${(i * 3 + k) % 4 ? "#a9cbdc" : "#ffe3a1"}"/><path d="M${x} ${194 - n * 54}L${x + 18} ${164 - n * 54}H${x + 28}L${x + 10} ${194 - n * 54}Z" fill="#fff" opacity=".35"/>`).join("")}${Math.abs(n) < 3 ? `<text class="tag" x="160" y="${185 - n * 54}" text-anchor="end">${n > 0 ? "+" + n : n == 0 ? "Start" : "−" + -n}</text>` : ""}`).join("")}
+  <rect x="284" y="-200" width="76" height="760" fill="url(#shaft)"/><path d="M290 -200V560M354 -200V560" stroke="#74868f" stroke-width="3"/><path id="s-rope" stroke="#c3ced5" stroke-width="3"/><g id="s-weight"><rect x="341" y="-18" width="9" height="36" rx="2" fill="#93a5b1"/></g><g id="s-car"><rect x="299" y="-23" width="37" height="47" rx="3" fill="url(#car)"/><rect x="303" y="-13" width="13.500" height="34" fill="#ffe9b8"/><rect x="318.500" y="-13" width="13.500" height="34" fill="#ffe9b8"/><rect x="299" y="-23" width="37" height="6" rx="3" fill="#7cc6e2"/></g>`,
+  draw(v) { const h = ease("height", clamp(v.height_m / 3, -2.4, 2.4), 160), y = 180 - h * 54; put("car", { transform: `translate(0 ${y})` }); put("weight", { transform: `translate(0 ${180 + h * 54})` }); put("rope", { d: `M317.500 -200V${y - 23}` }); for (const n of FLOORS) put("f" + n, { opacity: n == (v.floor || 0) ? 1 : 0 }); } },
+};
+
+/* ---------- What the page remembers ---------- */
+let shown, link = { text: "Starting" }, alive = true, points = [], events = [], steps = [], last = null, highest = null, since = 0, saved = false, decided = false, loadStart = 0, hover = null, table = false;
+const finished = new Set(), faulty = new Set();
+const post = (path, data = {}) => fetch(path, { method: "POST", headers: { "X-Dashboard": "1" }, body: JSON.stringify(data) }).then(r => r.json()).catch(() => "The dashboard program is closed");
+const number = (x, places = 0, sign) => { if (Math.abs(x) < .5 / 10 ** places) x = 0; return (sign && x > 0 ? "+" : x < 0 ? "−" : "") + Math.abs(x).toLocaleString("en-US", { minimumFractionDigits: places, maximumFractionDigits: places }); };
+const plain = (x, [, , unit, places, sign]) => number(x, places, sign) + (unit == "°" ? "°" : unit ? " " + unit : "");
+const values = () => last ? last.values : DEMOS[shown].rest;
+const clock = t => new Date(t).toLocaleTimeString("en-GB");
+function element(tag, text, name) { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (name) e.className = name; return e; }
+
+/* ---------- Fixed parts of one demo ---------- */
+function select(id) {
+  const d = DEMOS[id]; shown = id; points = []; events = []; steps = d.steps.map(() => false); last = null; highest = null; saved = false; decided = false; hover = null; since = 0;
+  for (const name in eased) delete eased[name];
+  for (const part of ["title", "function", "sensor", "use", "why"]) $(part).textContent = d[part];
+  $("trendTitle").textContent = `${d.main[1]}, last 30 seconds`; $("scene").innerHTML = SCENES[id].svg;
+  $("legend").innerHTML = (d.shares || []).map(([, name, colour]) => `<span><i style="background:${colour}"></i>${name}</span>`).join("");
+  const tile = (name, i, label) => `<div><dt>${label}</dt><dd id="${name}${i}">–</dd></div>`;
+  $("reading").innerHTML = d.shares ? `<div class="shares">${d.shares.map(([, name, colour], i) => `<div><span class="label">${name}</span><u><i id="share${i}" style="background:${colour};width:0"></i></u><b id="shareText${i}">–</b></div>`).join("")}</div>`
+    : d.outputs ? `<div class="outputs">${d.outputs.map(([, name], i) => `<div id="output${i}"><span class="label">${name}</span><b>–</b><i></i></div>`).join("")}</div>`
+    : `<div class="main"><div><span class="label">${d.main[1]}</span><div class="hero" id="hero">–</div></div><dl class="others">${d.more.map((m, i) => tile("more", i, m[1])).join("")}</dl></div><div><div class="meter" id="meter">${d.zones(d.rest).map(() => "<span></span>").join("")}<i id="needle"></i></div><div class="ticks" id="ticks"></div></div>`;
+  $("commands").replaceChildren(...d.commands.map(([name, key, colour]) => { const b = element("button"); if (colour) { const dot = element("i"); dot.style.background = colour; b.append(dot); } b.append(name); if (/^[a-z]/.test(name)) b.setAttribute("aria-label", "Teach " + name); b.onclick = () => post("/send", { key }); return b; }));
+  const heads = d.shares ? d.shares.map(s => s[1] + " (%)") : d.outputs ? d.outputs.map(o => o[1]) : [d.main, ...d.more.filter(m => typeof m[0] == "string")].map(m => m[1] + (m[2] ? ` (${m[2]})` : ""));
+  $("columns").replaceChildren(...["Time", ...heads, "Decision"].map((h, i) => element("th", h, i && i <= heads.length && !d.outputs ? "number" : "")));
+  const next = IDS[IDS.indexOf(id) + 1]; $("next").dataset.id = next || ""; $("next").title = next ? DEMOS[next].title : "This is the last demo";
+  drawSteps(); drawLog(); marks(); paint.key = drawMeter.key = null; paint();
+}
+function drawSteps() {
+  const next = steps.indexOf(false), ring = '<circle cx="12" cy="12" r="10"/>';
+  $("steps").innerHTML = DEMOS[shown].steps.map(([text], i) => `<li class="${i == next ? "next" : ""}"><svg viewBox="0 0 24 24" fill="none" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${steps[i] ? '<circle cx="12" cy="12" r="11" fill="#0f7a52"/><path d="M7.500 12.500l3 3 6-6.500" stroke="#fff"/>' : `<g stroke="${i == next ? "#006a96" : "#a9b7c1"}">${ring}</g>`}</svg><span>${text}</span></li>`).join("");
+}
+function drawLog() {
+  if (!events.length) { const li = element("p", "Each decision will be listed here with its time."); $("log").replaceChildren(li); return; }
+  $("log").replaceChildren(...events.slice(0, 40).map(e => { const li = element("li"), what = element("span"), dot = element("i"); dot.style.background = e.colour || TONES[e.tone].full; what.append(dot, element("b", e.word)); li.append(element("time", clock(e.t)), what, element("span", e.note)); return li; }));
+}
+function marks() {
+  const icon = { done: '<path d="M4 12.500l5.500 5.500L20 6.500" stroke="#4fce98"/>', fault: '<path d="M12 3L22 20.500H2z" stroke="#ffc233"/><path d="M12 10v4.500M12 17.500v.1" stroke="#ffc233"/>' };
+  for (const id of IDS) { const b = $("nav-" + id); b.disabled = !!link.loading || !alive; b.querySelector("svg").innerHTML = finished.has(id) ? icon.done : faulty.has(id) ? icon.fault : ""; b.setAttribute("aria-label", `Demo ${+id.slice(1)}, ${DEMOS[id].title}${finished.has(id) ? ", shown" : faulty.has(id) ? ", sensor fault" : ""}`); id == shown ? b.setAttribute("aria-current", "true") : b.removeAttribute("aria-current"); }
+}
+
+/* ---------- The decision panel: always says what is happening now ---------- */
+function view() {
+  const text = link.text || "", quiet = (word, tone, detail, more) => ({ who: "Status", word, tone, detail, ...more });
+  if (!alive) return quiet("Program closed", "warning", "Open Start_Dashboard.bat again.");
+  if (link.loading) return quiet("Loading demo", "idle", /ompil/.test(text) ? text : DEMOS[shown].prep, { loading: true });
+  if (link.released) return quiet("USB port is free", "idle", "Upload from the Arduino IDE, then connect again.", { button: "Connect again", work: () => post("/release", { on: false }) });
+  if (link.error) return quiet(/HS3003/.test(link.error) ? "Humidity chip fault" : link.error.startsWith("LOAD") ? "Demo did not load" : "Sensor fault", "warning", /HS3003/.test(link.error) ? "The HS3003 gives no valid reading. Use another board for this demo." : /uploading/i.test(link.error) ? "If it fails again, press the reset button on the board twice." : link.error.replace(/^(LOAD FAILED: Demo \d+ was not loaded|ERROR): /, ""), { button: "Try again", work: () => load(shown) });
+  if (!link.connected) return /busy/.test(text) ? quiet("USB port is busy", "warning", "Close the Arduino Serial Monitor.") : /not found/.test(text) ? quiet("Board not found", "warning", "Plug it in with a USB data cable.") : /lost/.test(text) ? quiet("Reconnecting", "warning", "Check the USB cable.") : quiet("Connecting", "idle", "Looking for the board.");
+  if (!last) return quiet("Waiting for readings", "idle", "If nothing appears, choose a demo on the left.");
+  if (Date.now() - last.t > (last.state == "LEARNING" ? 12000 : 3000)) return quiet("No readings", "warning", "The board stopped sending. Check the USB cable.");
+  const [word, tone, detail, colour] = describe(last.state, last.values);
+  return { who: "Decided on the board", word, tone, detail, colour, live: true };
+}
+function paint() {
+  const now = view(), key = [shown, now.word, now.tone, now.detail, now.button, now.live].join("|"), seconds = Math.max(0, Math.round((Date.now() - since) / 1000));
+  $("since").textContent = now.live ? (seconds < 60 ? `for ${seconds} s` : `for ${Math.floor(seconds / 60)} min ${seconds % 60} s`) : "";
+  if (now.loading) $("loading").firstElementChild.style.transform = `scaleX(${(1 - Math.exp(-(Date.now() - loadStart) / 7000)).toFixed(3)})`;
+  if (paint.key == key) return; paint.key = key;
+  document.querySelector("main").dataset.live = !!now.live; for (const b of $("commands").children) b.disabled = !now.live;
+  $("decision").dataset.tone = now.tone; $("who").textContent = now.who; $("word").textContent = now.word; $("detail").textContent = now.detail;
+  $("icon").innerHTML = ICONS[now.tone]; $("icon").style.display = now.colour ? "none" : ""; $("swatch").hidden = !now.colour; $("swatch").style.background = now.colour || "";
+  $("fix").hidden = !now.button; $("fix").textContent = now.button || ""; $("fix").onclick = now.work || null; $("loading").hidden = !now.loading;
+}
+
+/* ---------- Every reading ---------- */
+function reading(m) {
+  if (m.demo != shown) select(m.demo);
+  const d = DEMOS[shown], learning = m.state == "LEARNING", v = learning ? values() : m.values, [word, tone, , colour] = describe(m.state, v);
+  if (m.sensor && !d.sensor.startsWith(m.sensor)) $("sensor").textContent = `${m.sensor} temperature (HS3003 backup).`;
+  if (!last || last.word != word) { since = m.t; if (!learning) { events.unshift({ t: m.t, word, tone, colour, note: d.note ? d.note(v) : plain(v[d.main[0]], d.main) }); drawLog(); } }
+  if (learning || last && last.word != word) decided = true;      // a state that was already there when the demo opened ticks no step
+  last = { t: m.t, state: m.state, values: v, word };
+  if (learning) highest = null;
+  else {
+    highest = Math.max(highest ?? -Infinity, v[d.main[0]]); points.push({ t: m.t, v, word, tone, colour });
+    while (m.t - points[0].t > 32000) points.shift();
+    numbers(d, v); if (decided) checkSteps(v, m.state, m.old);
+  }
+  paint();
+}
+function numbers(d, v) {
+  const show = (e, x, m) => { e.textContent = number(x, m[3], m[4]); if (m[2]) e.append(element("small", m[2], m[2] == "°" ? "tight" : "")); };
+  if (d.shares) d.shares.forEach(([key], i) => { $("share" + i).style.width = clamp(v[key], 0, 100) + "%"; show($("shareText" + i), v[key], [, , "%", 0]); });
+  else if (d.outputs) d.outputs.forEach(([key], i) => { const e = $("output" + i); e.className = v[key] ? "on" : ""; e.children[1].textContent = v[key] ? "On" : "Off"; });
+  else { show($("hero"), v[d.main[0]], d.main); d.more.forEach((m, i) => show($("more" + i), typeof m[0] == "string" ? v[m[0]] : m[0](v, highest), m)); }
+}
+function checkSteps(v, s, old) {
+  const d = DEMOS[shown], before = steps.filter(Boolean).length;
+  if (d.anyOrder) d.steps.forEach((step, i) => steps[i] ||= step[1](v, s)); else { const i = steps.indexOf(false); if (i >= 0) steps[i] = d.steps[i][1](v, s); }
+  if (steps.filter(Boolean).length == before) return;
+  drawSteps(); if (steps.includes(false) || saved) return;
+  saved = true; finished.add(shown); marks(); if (!old) setTimeout(() => save(true), 900);
+}
+
+/* ---------- Scale under the main number ---------- */
+function drawMeter() {
+  const d = DEMOS[shown]; if (!d.zones) return;
+  const v = values(), zones = d.zones(v), low = zones[0][0], high = zones.at(-1)[1], x = v[d.main[0]], place = n => clamp((n - low) / (high - low), 0, 1) * 100 + "%", bars = $("meter").children, key = zones.flat().join();
+  zones.forEach(([from, to, tone], i) => { const inside = last && x >= from && (x < to || i == zones.length - 1) || last && i == 0 && x < from; bars[i].style.background = TONES[tone][inside ? "full" : "soft"]; });
+  $("needle").style.left = place(ease("needle", clamp(x, low, high))); $("needle").style.visibility = last ? "" : "hidden"; $("needle").className = x > high ? "over" : x < low ? "under" : "";
+  if (drawMeter.key == shown + key) return; drawMeter.key = shown + key;
+  zones.forEach(([from, to], i) => bars[i].style.flex = `${to - from} 1 0`);
+  const edges = [low, ...zones.map(z => z[1])], unit = d.main[2].split(" ")[0], text = n => number(n, 0, d.main[4]) + (unit == "°" ? "°" : unit ? " " + unit : "");
+  $("ticks").replaceChildren(...edges.map((n, i) => { const e = element("span", d.ends && i == 0 ? d.ends[0] : d.ends && i == edges.length - 1 ? d.ends[1] : text(n)); e.style.left = place(n); return e; }));
+  const t = $("ticks").children, box = i => t[i].getBoundingClientRect(), end = t.length - 1;     // the limits matter more than the ends of the scale
+  if (box(end).left < box(end - 1).right + 5) t[end].style.visibility = "hidden"; if (box(0).right > box(1).left - 5) t[0].style.visibility = "hidden";
+}
+
+/* ---------- Graph: the reading above, the board's decision as a strip below ---------- */
+let rem = 16; const measure = () => { rem = parseFloat(getComputedStyle(document.documentElement).fontSize); drawMeter.key = null; }; addEventListener("resize", measure); measure();
+function ticksFor(low, high) {
+  const rough = (high - low) / 4, power = 10 ** Math.floor(Math.log10(rough)), step = [1, 2, 2.5, 5, 10].map(m => m * power).find(s => s >= rough * .999), out = [];
+  for (let i = Math.floor(low / step + 1e-9); i <= Math.ceil(high / step - 1e-9); i++) out.push(+(i * step).toFixed(6)); return out;
+}
+function drawGraph() {
+  const c = $("graph"), scale = devicePixelRatio, w = c.clientWidth, h = c.clientHeight, d = DEMOS[shown]; if (!w || !h) return;
+  if (c.width != Math.round(w * scale) || c.height != Math.round(h * scale)) { c.width = Math.round(w * scale); c.height = Math.round(h * scale); }
+  const g = c.getContext("2d"), ink = "#14202a", grey = "#51606c", series = d.shares || [[d.main[0], "", "#006a96"]], limits = d.limits ? d.limits(values()) : [];
+  g.setTransform(scale, 0, 0, scale, 0, 0); g.clearRect(0, 0, w, h); g.font = `${.84 * rem}px "Segoe UI Variable Text", "Segoe UI", sans-serif`; g.textBaseline = "middle"; g.lineJoin = g.lineCap = "round";
+  const all = points.flatMap(p => series.map(s => p.v[s[0]])), ticks = ticksFor(Math.min(d.range[0], ...all), Math.max(d.range[1], ...all)), low = ticks[0], high = ticks.at(-1);
+  const left = 3.9 * rem, right = w - rem, top = .9 * rem, foot = h - .75 * rem, strip = foot - 2.35 * rem, bottom = strip - .75 * rem, now = Date.now();
+  const X = t => right - (now - t) / 30000 * (right - left), Y = v => bottom - (v - low) / (high - low) * (bottom - top);
+  const line = (x1, y1, x2, y2) => { g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); };
+  g.lineWidth = 1; g.textAlign = "right";
+  for (const v of ticks) { const y = Math.round(Y(v)) + .5; g.strokeStyle = v == 0 && low < 0 ? "#93a5b1" : "#e4e9ec"; line(left, y, right, y); g.fillStyle = grey; g.fillText(number(v, v % 1 ? 1 : 0), left - .6 * rem, y); }
+  g.fillText("Decision", left - .6 * rem, strip + .68 * rem);
+  for (const s of [30, 20, 10, 0]) { g.textAlign = s == 30 ? "left" : s ? "center" : "right"; g.fillText(s ? s + " s ago" : "now", s ? X(now - s * 1000) : right, foot); }
+  g.fillStyle = "#f0f3f5"; g.fillRect(left, strip, right - left, 1.36 * rem);
+  g.save(); g.beginPath(); g.rect(left, 0, right - left + .6 * rem, h); g.clip();
+  g.strokeStyle = grey; g.lineWidth = 1.5; g.setLineDash([6, 4]); for (const [v] of limits) line(left, Y(v), right, Y(v)); g.setLineDash([]);
+  if (points.length) {
+    if (series.length == 1) { const base = Y(clamp(0, low, high)); g.beginPath(); g.moveTo(X(points[0].t), base); for (const p of points) g.lineTo(X(p.t), Y(p.v[d.main[0]])); g.lineTo(X(points.at(-1).t), base); g.fillStyle = "rgb(0 106 150 / .1)"; g.fill(); }
+    for (const [key, , colour] of series) { g.strokeStyle = colour; g.lineWidth = 2; g.beginPath(); points.forEach((p, i) => g[i ? "lineTo" : "moveTo"](X(p.t), Y(p.v[key]))); g.stroke(); }
+    for (let i = 0, from = 0; i < points.length; i++) {             // the decision strip
+      const p = points[from], next = points[i + 1]; if (next && next.word == p.word) continue;
+      const x1 = Math.max(left, X(p.t)), x2 = next ? X(next.t) - 2 : Math.max(X(points[i].t), Math.min(right, X(points[i].t + 400))), strong = !["normal", "idle"].includes(p.tone), tone = TONES[p.tone]; from = i + 1;
+      if (x2 <= left) continue; g.fillStyle = p.colour || (strong ? tone.full : tone.soft); g.fillRect(x1, strip, x2 - x1, 1.36 * rem); if (p.colour == "#ffffff") { g.strokeStyle = "#a9b7c1"; g.lineWidth = 1; g.strokeRect(x1 + .5, strip + .5, x2 - x1 - 1, 1.36 * rem - 1); }
+      if (g.measureText(p.word).width + .9 * rem < x2 - x1) { g.textAlign = "left"; g.fillStyle = p.colour ? (["#f3c21b", "#1f9f63", "#ffffff"].includes(p.colour) ? ink : "#fff") : strong ? tone.on : ink; g.fillText(p.word, x1 + .45 * rem, strip + .7 * rem); }
+    }
+    for (const [key, , colour] of series) { const p = points.at(-1); g.beginPath(); g.arc(X(p.t), Y(p.v[key]), .3 * rem, 0, 7); g.fillStyle = colour; g.strokeStyle = "#fff"; g.lineWidth = 4; g.stroke(); g.fill(); }
+  }
+  g.textAlign = "left"; g.fillStyle = ink; g.strokeStyle = "rgb(255 255 255 / .92)"; g.lineWidth = 4;
+  for (const [v, name] of limits) { const y = Y(v) - .72 * rem; g.strokeText(name, left + .5 * rem, y); g.fillText(name, left + .5 * rem, y); }
+  g.restore();
+  const point = hover !== null && points.length ? points.reduce((a, b) => Math.abs(X(b.t) - hover) < Math.abs(X(a.t) - hover) ? b : a) : null; $("tip").hidden = !point; if (!point) return;
+  const x = X(point.t); g.strokeStyle = ink; g.lineWidth = 1; line(x, top, x, strip + 1.36 * rem); for (const [key, , colour] of series) { g.beginPath(); g.arc(x, Y(point.v[key]), .3 * rem, 0, 7); g.fillStyle = colour; g.strokeStyle = "#fff"; g.lineWidth = 4; g.stroke(); g.fill(); }
+  $("tipValue").textContent = d.shares ? d.note(point.v) : plain(point.v[d.main[0]], d.main); $("tipText").textContent = `${point.word}, ${((now - point.t) / 1000).toFixed(1)} s ago`; const wide = $("tip").offsetWidth; $("tip").style.left = (x + wide + 1.5 * rem > w ? x - wide - .8 * rem : x + .8 * rem) + "px";
+}
+function drawTable() {
+  const d = DEMOS[shown], seconds = new Map(); for (const p of points) seconds.set(Math.floor(p.t / 1000), p);
+  const show = m => p => number(p.v[m[0]], m[3], m[4]), columns = d.shares ? d.shares.map(s => p => p.v[s[0]]) : d.outputs ? d.outputs.map(o => p => p.v[o[0]] ? "On" : "Off") : [d.main, ...d.more.filter(m => typeof m[0] == "string")].map(show);
+  $("cells").replaceChildren(...[...seconds.values()].reverse().map(p => { const row = element("tr"); row.append(element("td", clock(p.t)), ...columns.map(f => element("td", f(p), d.outputs ? "" : "number")), element("td", p.word)); return row; }));
+}
+
+/* ---------- Buttons ---------- */
+for (const id of IDS) { const b = element("button"); b.id = "nav-" + id; b.append(element("b", +id.slice(1))); const name = element("span", DEMOS[id].short || DEMOS[id].title); name.append(element("small", DEMOS[id].function)); b.append(name); b.insertAdjacentHTML("beforeend", '<svg viewBox="0 0 24 24" fill="none" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"></svg>'); b.title = DEMOS[id].title; b.onclick = () => load(id); $("nav").append(b); }
+$("next").onclick = () => load($("next").dataset.id);
+$("release").onclick = () => post("/release", { on: !link.released });
+$("save").onclick = () => save();
+$("asGraph").onclick = () => view2(false); $("asTable").onclick = () => view2(true);
+function view2(asTable) { table = asTable; $("plot").hidden = table; $("rows").hidden = !table; $("asGraph").setAttribute("aria-pressed", !table); $("asTable").setAttribute("aria-pressed", table); if (table) drawTable(); }
+$("graph").onpointermove = e => hover = e.offsetX; $("graph").onpointerleave = $("graph").onblur = () => hover = null;
+$("graph").onkeydown = e => { const way = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (way) { hover = clamp((hover ?? $("graph").clientWidth - rem) + way * rem * .6, 0, $("graph").clientWidth); e.preventDefault(); } };
+function save(auto) { post("/save", { auto: !!auto }).then(toast); }
+function toast(text) { $("toast").textContent = text; $("toast").classList.add("show"); clearTimeout(toast.timer); toast.timer = setTimeout(() => $("toast").classList.remove("show"), 2600); }
+function load(id) {
+  if (link.loading) return;
+  finished.delete(id); faulty.delete(id); link = { ...link, loading: id, error: null, released: false }; loadStart = Date.now(); select(id); status(); post("/load", { demo: id });
+}
+
+/* ---------- Messages from the dashboard program ---------- */
+function status() {
+  $("dot").className = alive && link.connected && !link.loading ? "on" : ""; $("link").textContent = alive ? link.text || "Starting" : "Program closed";
+  $("release").textContent = link.released ? "Connect again" : "Release port"; $("release").disabled = $("save").disabled = !!link.loading || !alive; $("next").disabled = !!link.loading || !alive || !$("next").dataset.id;
+  marks(); paint();
+}
+function receive(m) {
+  if (m.kind == "reading") return IDS.includes(m.demo) && reading(m);
+  if (/HS3003$/.test(m.error) && HIDDEN.includes("D10")) m.error = null;      // the board still runs the hidden demo
+  const started = m.loading && !link.loading; link = m;
+  if (started) { loadStart = Date.now(); select(m.loading); }
+  if (/HS3003$/.test(m.error) && shown != "D10") select("D10");
+  if (m.error && m.error.startsWith("ERROR")) { faulty.add(shown); last = null; }
+  status();
+}
+const source = new EventSource("/events");
+source.onopen = () => { if (!alive) location.reload(); };      // the program was closed and opened again
+source.onmessage = e => receive(JSON.parse(e.data));
+source.onerror = () => { alive = false; points = []; last = null; status(); };
+
+select("D01"); status();
+setInterval(() => { paint(); if (table) drawTable(); }, 500);
+let before = performance.now();
+requestAnimationFrame(function frame(now) {
+  frameTime = clamp(now - before, 0, 100); before = now;
+  SCENES[shown].draw(values(), last && last.state); drawMeter(); if (!table) drawGraph();
+  requestAnimationFrame(frame);
+});
+</script>
+</body>
+</html>

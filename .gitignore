@@ -1,0 +1,7 @@
+__pycache__/
+
+# Built on each laptop the first time a demo is chosen
+Ready_Builds/
+
+# New results stay on this laptop. To share one: git add -f Results/<file>
+Results/*
